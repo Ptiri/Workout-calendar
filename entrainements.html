@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planning Entraînements</title>
+<style>
+  :root {
+    --line: #ececec;
+    --line-soft: #f3f3f3;
+    --ink: #1d1d1f;
+    --muted: #8a8a8e;
+    --accent: #111;
+    --bg: #ffffff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg); color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header {
+    padding: 28px 40px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    max-width: 1100px; margin: 0 auto; width: 100%;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+
+  .nav { display: flex; align-items: center; gap: 6px; }
+  .nav button {
+    background: none; border: 1px solid var(--line);
+    color: var(--ink); width: 34px; height: 34px;
+    border-radius: 8px; cursor: pointer; font-size: 1.1rem;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .nav button:hover { background: #f7f7f8; border-color: #ddd; }
+  .nav #today-btn { width: auto; padding: 0 14px; font-size: 0.82rem; font-weight: 500; }
+  .nav span.month {
+    font-size: 1rem; font-weight: 600; min-width: 170px;
+    text-align: center; letter-spacing: -0.01em; white-space: nowrap;
+  }
+  .nav .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+
+  .calendar-wrap { padding: 8px 40px 48px; max-width: 1100px; margin: 0 auto; }
+
+  .day-labels { display: flex; margin-bottom: 8px; }
+  .day-labels .gutter { width: 30px; flex-shrink: 0; }
+  .day-labels .dl-grid {
+    flex: 1; display: grid; grid-template-columns: repeat(7, 1fr);
+    border-left: 1px solid transparent;
+  }
+  .day-labels .dl-grid div {
+    text-align: left; font-size: 0.72rem; padding-left: 4px;
+    font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+
+  .grid { display: flex; flex-direction: column; }
+  .week { display: flex; align-items: stretch; }
+  .week-pdf {
+    width: 30px; flex-shrink: 0; border: none; background: none;
+    color: #c0c0c4; cursor: pointer; font-size: 1rem;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 7px; margin-right: 2px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .week-pdf:hover { background: #eef4fb; color: #2b6cb0; }
+  .week-days {
+    flex: 1; display: grid; grid-template-columns: repeat(7, 1fr);
+    border-left: 1px solid var(--line);
+  }
+  .week:first-child .week-days { border-top: 1px solid var(--line); }
+
+  .cell {
+    background: #fff;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    min-height: 116px; padding: 8px;
+    cursor: pointer; transition: background 0.12s;
+    position: relative;
+  }
+  .cell:hover { background: #fafafa; }
+  .cell.empty { background: #fcfcfc; cursor: default; }
+
+  .cell-num {
+    font-size: 0.8rem; font-weight: 500;
+    color: #444; margin-bottom: 6px;
+    width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .cell.today .cell-num {
+    background: var(--accent); color: #fff;
+    border-radius: 50%; font-weight: 600;
+  }
+
+  .badge {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 0.72rem; padding: 3px 7px;
+    border-radius: 5px; margin-bottom: 3px;
+    border-left: 3px solid transparent;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .badge:hover { filter: brightness(0.96); }
+  .badge .b-emoji { flex-shrink: 0; }
+  .badge .b-text { overflow: hidden; text-overflow: ellipsis; }
+  .badge .b-text b { font-weight: 600; }
+
+  /* Modales */
+  .overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.28);
+    align-items: center; justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+  .overlay.open { display: flex; }
+  #day-overlay, #settings-overlay { z-index: 100; }
+  #session-overlay { z-index: 110; }
+  #step-overlay { z-index: 120; }
+
+  .modal {
+    background: #fff; border-radius: 16px;
+    width: 460px; max-width: 94vw; max-height: 90vh; overflow-y: auto;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.18);
+  }
+  .modal.sm { width: 410px; }
+  .modal-head {
+    padding: 20px 22px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--line-soft);
+    position: sticky; top: 0; background: #fff; z-index: 1;
+  }
+  .modal-head h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
+  .modal-head button {
+    background: none; border: none; color: var(--muted);
+    font-size: 1.4rem; cursor: pointer; line-height: 1;
+    width: 30px; height: 30px; border-radius: 8px;
+    transition: background 0.15s;
+  }
+  .modal-head button:hover { background: #f4f4f5; }
+  .modal-body { padding: 18px 22px 22px; }
+
+  .sessions-list { margin-bottom: 14px; }
+  .session-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 12px; border-radius: 10px;
+    margin-bottom: 7px; font-size: 0.85rem;
+    border-left: 4px solid transparent; cursor: pointer;
+    transition: filter 0.15s;
+  }
+  .session-item:hover { filter: brightness(0.97); }
+  .session-info { flex: 1; min-width: 0; }
+  .session-info strong { display: block; font-size: 0.88rem; font-weight: 600; }
+  .session-info span.desc { color: var(--muted); font-size: 0.8rem; display: block; }
+  .session-actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
+  .act-btn {
+    background: none; border: none; color: #a6a6aa;
+    cursor: pointer; font-size: 0.95rem; padding: 5px 7px;
+    border-radius: 6px; transition: background 0.15s, color 0.15s;
+  }
+  .act-btn:hover { background: #eef1f4; color: #333; }
+  .act-btn.pdf { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.03em; }
+  .act-btn.del:hover { background: #fdeaea; color: #e53e3e; }
+
+  .empty-msg { font-size: 0.85rem; color: #b0b0b4; margin-bottom: 14px; text-align: center; padding: 10px 0; }
+
+  .field { margin-bottom: 14px; }
+  .field > label { display: block; font-size: 0.78rem; font-weight: 600; color: #555; margin-bottom: 7px; }
+  .field input[type=text], .field textarea, .field select {
+    width: 100%;
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; font-size: 0.88rem;
+    outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+    font-family: inherit; background: #fff; color: var(--ink);
+  }
+  .field select { cursor: pointer; }
+  .field input[type=text]:focus, .field textarea:focus, .field select:focus { border-color: #bbb; box-shadow: 0 0 0 3px rgba(0,0,0,0.04); }
+  textarea { resize: vertical; min-height: 52px; }
+
+  .type-selector { display: flex; gap: 7px; flex-wrap: wrap; }
+  .type-btn {
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: 6px 13px; cursor: pointer; font-size: 0.8rem;
+    font-weight: 500; transition: all 0.15s; background: #fff;
+    color: #555; display: flex; align-items: center; gap: 5px;
+  }
+  .type-btn:hover { border-color: #ccc; }
+  .type-btn.selected { border-color: var(--ink); color: var(--ink); background: #fafafa; font-weight: 600; }
+
+  #custom-name-field { display: none; margin-top: 10px; }
+  #custom-name-field.show { display: block; }
+
+  .corps-head { font-size: 0.78rem; font-weight: 600; color: #555; margin-bottom: 8px; }
+  .step-card {
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+    background: #fafafa; cursor: grab;
+    transition: box-shadow 0.12s, opacity 0.12s;
+  }
+  .step-card:active { cursor: grabbing; }
+  .step-card.dragging { opacity: 0.4; }
+  .step-card.drag-over { box-shadow: 0 0 0 2px var(--accent); }
+  .step-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+  .step-left { display: flex; align-items: center; min-width: 0; gap: 6px; }
+  .drag-handle { color: #c4c4c6; font-size: 0.9rem; user-select: none; flex-shrink: 0; }
+  .step-name { font-weight: 700; font-size: 0.82rem; }
+  .step-main { font-size: 0.95rem; font-weight: 600; color: var(--ink); }
+  .step-sub { font-size: 0.78rem; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+  .step-actions { display: flex; gap: 1px; }
+
+  .btn-step-add {
+    width: 100%; padding: 11px; background: #fff; color: #555;
+    border: 1.5px dashed var(--line); border-radius: 10px;
+    font-size: 0.85rem; font-weight: 600; cursor: pointer; margin-top: 2px;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .btn-step-add:hover { border-color: #bbb; background: #fafafa; color: #333; }
+
+  /* Récap Garmin */
+  .recap { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fff; }
+  .recap-top { font-size: 0.8rem; font-weight: 700; color: #2e9e5b; margin-bottom: 10px; }
+  .recap-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 5px 12px; font-size: 0.83rem; align-items: center; }
+  .recap-grid .h { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 700; }
+  .recap-grid .rl { color: #555; font-weight: 600; }
+  .recap-grid .rp { color: var(--muted); }
+  .recap-grid .ra { color: var(--ink); font-weight: 700; }
+  .laps { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+  .laps-h { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 700; margin-bottom: 5px; }
+  .lap { display: grid; grid-template-columns: 26px 1fr 1fr 1fr; gap: 8px; font-size: 0.78rem; color: #555; padding: 2px 0; }
+  .lap span:first-child { color: #b0b0b4; font-weight: 700; }
+  .recap-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .recap-actions .mini { flex: 1; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer; color: #555; }
+  .recap-actions .mini:hover { background: #fafafa; }
+  .recap-actions .mini.del:hover { background: #fdeaea; color: #e53e3e; border-color: #f3caca; }
+
+  .btn-add {
+    width: 100%; padding: 12px;
+    background: var(--accent); color: #fff;
+    border: none; border-radius: 10px;
+    font-size: 0.9rem; font-weight: 600;
+    cursor: pointer; margin-top: 8px;
+    transition: opacity 0.15s;
+  }
+  .btn-add:hover { opacity: 0.85; }
+
+  /* Réglages */
+  .type-row {
+    display: flex; align-items: center; gap: 9px;
+    padding: 9px 0; border-bottom: 1px solid var(--line-soft);
+  }
+  .type-row input.emoji {
+    width: 40px; height: 36px; text-align: center; font-size: 1.15rem;
+    border: 1px solid var(--line); border-radius: 8px; padding: 0;
+    background: #fff; cursor: pointer; flex-shrink: 0; font-family: inherit;
+  }
+  .type-row input[type=color] {
+    -webkit-appearance: none; appearance: none;
+    width: 34px; height: 36px; border: 1px solid var(--line);
+    border-radius: 8px; padding: 0; cursor: pointer; background: none; flex-shrink: 0;
+  }
+  .type-row input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
+  .type-row input[type=color]::-webkit-color-swatch { border: none; border-radius: 5px; }
+  .type-row input.lbl {
+    flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 8px;
+    padding: 7px 9px; font-size: 0.9rem; font-weight: 500;
+    font-family: inherit; outline: none; background: none; color: var(--ink);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .type-row input.lbl:hover { background: #fafafa; }
+  .type-row input.lbl:focus { border-color: var(--line); background: #fff; }
+  .type-row .tag { font-size: 0.68rem; color: #b0b0b4; padding: 2px 7px; border: 1px solid var(--line); border-radius: 20px; flex-shrink: 0; }
+  .add-sport-row { display: flex; gap: 8px; margin-top: 16px; }
+  .add-sport-row input {
+    flex: 1; border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; font-size: 0.88rem; outline: none; font-family: inherit;
+  }
+  .add-sport-row input:focus { border-color: #bbb; }
+  .add-sport-row button {
+    border: none; background: var(--accent); color: #fff;
+    border-radius: 9px; padding: 0 16px; font-weight: 600;
+    font-size: 0.85rem; cursor: pointer;
+  }
+  .settings-note { font-size: 0.78rem; color: var(--muted); margin-top: 16px; line-height: 1.45; }
+  .settings-sub { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; display: flex; gap: 9px; padding: 0 2px; }
+  .settings-sub span:nth-child(1) { width: 40px; }
+  .settings-sub span:nth-child(2) { width: 34px; }
+
+  /* ===== Téléphone ===== */
+  @media (max-width: 680px) {
+    header { flex-direction: column; align-items: stretch; gap: 10px; padding: 16px 12px 10px; }
+    header h1 { font-size: 1.1rem; }
+    .nav { width: 100%; flex-wrap: nowrap; gap: 3px; }
+    .nav .sep { display: none; }
+    .nav button { width: 32px; height: 32px; flex-shrink: 0; }
+    .nav span.month { min-width: 0; flex: 1; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; }
+    .nav #today-btn { width: auto; padding: 0 8px; font-size: 0.75rem; }
+    .calendar-wrap { padding: 6px 10px 30px; }
+    .day-labels .gutter, .week-pdf { width: 22px; }
+    .week-pdf { font-size: 0.85rem; margin-right: 1px; }
+    .cell { min-height: 64px; padding: 4px; }
+    .cell-num { font-size: 0.72rem; width: 20px; height: 20px; margin-bottom: 3px; }
+    .day-labels .dl-grid div { font-size: 0.6rem; padding-left: 2px; }
+    .badge { padding: 2px 3px; gap: 2px; font-size: 0.62rem; justify-content: center; }
+    .badge .b-text { display: none; }
+    .modal { border-radius: 14px; }
+    .modal-head { padding: 16px 16px 12px; }
+    .modal-body { padding: 14px 16px 18px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Planning Entraînements</h1>
+  <div class="nav">
+    <button id="settings-btn" title="Réglages">⚙</button>
+    <div class="sep"></div>
+    <button id="today-btn">Aujourd'hui</button>
+    <button id="prev">&#8249;</button>
+    <span class="month" id="month-label"></span>
+    <button id="next">&#8250;</button>
+  </div>
+</header>
+
+<div class="calendar-wrap">
+  <div class="day-labels">
+    <div class="gutter"></div>
+    <div class="dl-grid">
+      <div>Lun</div><div>Mar</div><div>Mer</div><div>Jeu</div>
+      <div>Ven</div><div>Sam</div><div>Dim</div>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- Modale JOUR : liste des séances + ajout -->
+<div class="overlay" id="day-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="day-title"></h2>
+      <button data-close="day-overlay">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="sessions-list" id="sessions-list"></div>
+      <button class="btn-add" id="open-create">+ Ajouter un entraînement</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modale SÉANCE : détail / création / édition -->
+<div class="overlay" id="session-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="session-title">Nouvel entraînement</h2>
+      <button data-close="session-overlay">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Type</label>
+        <div class="type-selector" id="type-selector"></div>
+        <div id="custom-name-field">
+          <input type="text" id="input-custom" placeholder="Nom du sport (ex : Trail, Yoga, Rameur...)">
+        </div>
+      </div>
+      <div class="field">
+        <label>Nom de la séance <span style="color:#b0b0b4;font-weight:500">— optionnel</span></label>
+        <input type="text" id="input-name" placeholder="ex : Sortie longue, Fractionné seuil...">
+      </div>
+      <div class="field">
+        <label>Durée totale <span style="color:#b0b0b4;font-weight:500">— optionnel</span></label>
+        <input type="text" id="input-duration" placeholder="ex : 1h30, 45min">
+      </div>
+      <div class="field">
+        <div class="corps-head">Corps de séance</div>
+        <div id="steps-list"></div>
+        <button class="btn-step-add" id="open-step">+ Ajouter un exercice</button>
+      </div>
+      <div class="field">
+        <div class="corps-head">Séance réalisée (Garmin)</div>
+        <div id="result-box"></div>
+        <input type="file" id="garmin-file" accept=".tcx,.gpx" style="display:none">
+      </div>
+      <button class="btn-add" id="save-session">Enregistrer la séance</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modale EXERCICE : une partie de la séance -->
+<div class="overlay" id="step-overlay">
+  <div class="modal sm">
+    <div class="modal-head">
+      <h2 id="step-title">Ajouter un exercice</h2>
+      <button data-close="step-overlay">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Type d'étape</label>
+        <select id="step-type"></select>
+      </div>
+      <div class="field">
+        <label>Remarque</label>
+        <textarea id="step-remarque" placeholder="ex : récup 2 min entre chaque répétition"></textarea>
+      </div>
+      <div class="field">
+        <label>Type de durée</label>
+        <select id="step-durtype">
+          <option value="distance">Distance</option>
+          <option value="temps">Temps</option>
+        </select>
+      </div>
+      <div class="field">
+        <label id="step-value-label">Distance</label>
+        <input type="text" id="step-value" placeholder="ex : 400m, 1km">
+      </div>
+      <div class="field">
+        <label>Répétitions</label>
+        <select id="step-reps"></select>
+      </div>
+      <div class="field">
+        <label>Objectif</label>
+        <input type="text" id="step-objectif" placeholder="ex : ne pas dépasser 130 bpm">
+      </div>
+      <button class="btn-add" id="save-step">Valider l'exercice</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modale RÉGLAGES -->
+<div class="overlay" id="settings-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Réglages — Sports</h2>
+      <button data-close="settings-overlay">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="settings-sub"><span>Emoji</span><span>Coul.</span><span>Nom du sport</span></div>
+      <div id="types-settings"></div>
+      <div class="add-sport-row">
+        <input type="text" id="new-sport-name" placeholder="Nouveau sport...">
+        <button id="add-sport-btn">Ajouter</button>
+      </div>
+      <p class="settings-note">Clique sur l'emoji pour le changer (sur Windows : <b>Win + .</b> ouvre le sélecteur d'emojis), sur le carré pour la couleur, sur le nom pour renommer.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ Données ============ */
+const DEFAULT_TYPES = [
+  { key: 'nat',   label: 'Natation', color: '#3b9ee5', emoji: '🏊' },
+  { key: 'velo',  label: 'Vélo',     color: '#34b27b', emoji: '🚴' },
+  { key: 'cap',   label: 'Cap',      color: '#e5603b', emoji: '🏃' },
+  { key: 'musc',  label: 'Muscu',    color: '#9b6bd8', emoji: '💪' },
+];
+const DEFAULT_EMOJI = { nat: '🏊', velo: '🚴', cap: '🏃', musc: '💪' };
+const PALETTE = ['#e0a52e','#d65a9e','#2bb3a3','#6b7cff','#c0556b','#7a9e2e','#0ea5b5','#d97706','#7c3aed','#0891b2'];
+const STEP_TYPES = [
+  { key: 'echauffement',  label: 'Échauffement',  color: '#e0a52e' },
+  { key: 'exercice',      label: 'Exercice',      color: '#3b9ee5' },
+  { key: 'recup_active',  label: 'Récup active',  color: '#34b27b' },
+  { key: 'recup_passive', label: 'Récup passive', color: '#9aa0a6' },
+];
+
+let data  = JSON.parse(localStorage.getItem('training_data')  || '{}');
+let types = JSON.parse(localStorage.getItem('training_types') || 'null');
+if (!types) types = JSON.parse(JSON.stringify(DEFAULT_TYPES));
+types.forEach(t => { if (t.emoji === undefined) t.emoji = DEFAULT_EMOJI[t.key] || '🏅'; });
+
+// migration : ancien champ "desc" (texte libre) -> un exercice
+Object.values(data).forEach(arr => arr.forEach(s => {
+  if (!s.steps) {
+    s.steps = [];
+    if (s.desc && s.desc.trim())
+      s.steps.push({ stepType: 'exercice', remarque: s.desc.trim(), durationType: 'temps', durationValue: '', reps: 1, objectif: '' });
+    delete s.desc;
+  }
+}));
+
+let currentDate = new Date();
+let dayCtx = null;            // { y, m, d } de la modale jour
+let editing = null;          // { y, m, d, index } séance en cours d'édition (index -1 = nouvelle)
+let editorSteps = [];        // exercices en cours d'édition
+let selectedType = types[0].key;
+let stepIndex = -1;          // exercice en cours d'édition (-1 = nouveau)
+let dragFrom = null;         // index de l'exercice en cours de glisser-déposer
+let editorResult = null;     // récap de l'activité Garmin importée (ou null)
+
+/* ============ Utilitaires ============ */
+function saveData()  { localStorage.setItem('training_data', JSON.stringify(data)); }
+function saveTypes() { localStorage.setItem('training_types', JSON.stringify(types)); }
+function key(y, m, d) { return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+function typeInfo(k) { return types.find(t => t.key === k) || { label: 'Autre', color: '#8a8a8e', emoji: '🏅' }; }
+function stepDef(k) { return STEP_TYPES.find(s => s.key === k) || STEP_TYPES[1]; }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function sessionTitle(s) { return (s.name && s.name.trim()) ? s.name.trim() : typeInfo(s.type).label; }
+function escHtml(s) { return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function val(id) { return document.getElementById(id).value.trim(); }
+function open(id) { document.getElementById(id).classList.add('open'); }
+function close(id) { document.getElementById(id).classList.remove('open'); }
+function hexA(hex, a) {
+  const h = hex.replace('#','');
+  const f = h.length === 3 ? h.split('').map(c => c+c).join('') : h;
+  const n = parseInt(f, 16);
+  return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+}
+function stepMain(st) {
+  const reps = (st.reps && st.reps > 1) ? st.reps + ' × ' : '';
+  if (st.durationValue) return reps + st.durationValue;
+  if (st.reps && st.reps > 1) return st.reps + ' ×';
+  return '';
+}
+function sessionBodyText(s) {
+  const steps = s.steps || [];
+  return steps.map(st => {
+    let l = stepDef(st.stepType).label;
+    const m = stepMain(st);
+    if (m) l += ' — ' + m;
+    if (st.remarque) l += '\n   Remarque : ' + st.remarque;
+    if (st.objectif) l += '\n   Objectif : ' + st.objectif;
+    return l;
+  }).join('\n');
+}
+
+/* ============ Calendrier ============ */
+function renderCalendar() {
+  const y = currentDate.getFullYear();
+  const m = currentDate.getMonth();
+  const label = new Date(y, m, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  document.getElementById('month-label').textContent = cap(label);
+
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+
+  const firstDay = new Date(y, m, 1).getDay();
+  const startOffset = (firstDay === 0) ? 6 : firstDay - 1;
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const today = new Date();
+  const gridStart = new Date(y, m, 1 - startOffset);
+
+  const slots = [];
+  for (let i = 0; i < startOffset; i++) slots.push(null);
+  for (let d = 1; d <= daysInMonth; d++) slots.push(d);
+  while (slots.length % 7 !== 0) slots.push(null);
+
+  const nbWeeks = slots.length / 7;
+  for (let w = 0; w < nbWeeks; w++) {
+    const weekMonday = new Date(gridStart);
+    weekMonday.setDate(gridStart.getDate() + w * 7);
+
+    const week = document.createElement('div');
+    week.className = 'week';
+
+    const pdfBtn = document.createElement('button');
+    pdfBtn.className = 'week-pdf';
+    pdfBtn.title = 'Télécharger cette semaine en PDF';
+    pdfBtn.textContent = '⬇';
+    pdfBtn.addEventListener('click', () => downloadWeekPDF(new Date(weekMonday)));
+    week.appendChild(pdfBtn);
+
+    const wdays = document.createElement('div');
+    wdays.className = 'week-days';
+
+    for (let c = 0; c < 7; c++) {
+      const d = slots[w * 7 + c];
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      if (d === null) { cell.classList.add('empty'); wdays.appendChild(cell); continue; }
+
+      if (today.getFullYear() === y && today.getMonth() === m && today.getDate() === d)
+        cell.classList.add('today');
+
+      const num = document.createElement('div');
+      num.className = 'cell-num';
+      num.textContent = d;
+      cell.appendChild(num);
+
+      const k = key(y, m, d);
+      (data[k] || []).forEach((s, idx) => {
+        const t = typeInfo(s.type);
+        const title = sessionTitle(s);
+        const badge = document.createElement('div');
+        badge.className = 'badge';
+        badge.style.background = hexA(t.color, 0.14);
+        badge.style.borderLeftColor = t.color;
+        badge.title = title + (s.duration ? ' (' + s.duration + ')' : '');
+        badge.innerHTML = `<span class="b-emoji">${t.emoji}</span>` +
+                          `<span class="b-text"><b style="color:${t.color}">${escHtml(title)}</b>` +
+                          `<span style="color:#555">${s.duration ? ' · ' + escHtml(s.duration) : ''}</span></span>` +
+                          `${s.result ? '<span style="color:#2e9e5b;flex-shrink:0">✓</span>' : ''}`;
+        badge.addEventListener('click', (e) => { e.stopPropagation(); openSessionEditor(y, m, d, idx); });
+        cell.appendChild(badge);
+      });
+
+      cell.addEventListener('click', () => openDayModal(y, m, d));
+      wdays.appendChild(cell);
+    }
+
+    week.appendChild(wdays);
+    grid.appendChild(week);
+  }
+}
+
+/* ============ Modale JOUR ============ */
+function openDayModal(y, m, d) {
+  dayCtx = { y, m, d };
+  const dateStr = new Date(y, m, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  document.getElementById('day-title').textContent = cap(dateStr);
+  renderDaySessions();
+  open('day-overlay');
+}
+
+function renderDaySessions() {
+  const k = key(dayCtx.y, dayCtx.m, dayCtx.d);
+  const sessions = data[k] || [];
+  const list = document.getElementById('sessions-list');
+  list.innerHTML = '';
+  if (sessions.length === 0) {
+    list.innerHTML = '<p class="empty-msg">Aucun entraînement ce jour</p>';
+    return;
+  }
+  sessions.forEach((s, i) => {
+    const t = typeInfo(s.type);
+    const title = sessionTitle(s);
+    const nb = (s.steps || []).length;
+    const item = document.createElement('div');
+    item.className = 'session-item';
+    item.style.background = hexA(t.color, 0.12);
+    item.style.borderLeftColor = t.color;
+    item.innerHTML = `
+      <div class="session-info">
+        <strong style="color:${t.color}">${t.emoji} ${escHtml(title)}<span style="color:var(--ink)">${s.duration ? ' · ' + escHtml(s.duration) : ''}</span></strong>
+        ${nb ? `<span class="desc">${nb} exercice${nb > 1 ? 's' : ''}</span>` : ''}
+        ${s.result ? `<span class="desc" style="color:#2e9e5b;font-weight:600">✅ ${fmtDist(s.result.distance)} · ${fmtDur(s.result.totalTime)}${s.result.avgHR ? ' · ❤ ' + s.result.avgHR : ''}</span>` : ''}
+      </div>
+      <div class="session-actions">
+        <button class="act-btn print" title="Imprimer (format gourde)">🖨️</button>
+        <button class="act-btn pdf" title="Télécharger en PDF">PDF</button>
+        <button class="act-btn del" title="Supprimer">🗑️</button>
+      </div>
+    `;
+    item.addEventListener('click', () => openSessionEditor(dayCtx.y, dayCtx.m, dayCtx.d, i));
+    item.querySelector('.print').addEventListener('click', (e) => { e.stopPropagation(); printSession(s); });
+    item.querySelector('.pdf').addEventListener('click', (e) => { e.stopPropagation(); downloadPDF(s); });
+    item.querySelector('.del').addEventListener('click', (e) => {
+      e.stopPropagation();
+      sessions.splice(i, 1);
+      if (sessions.length === 0) delete data[k];
+      saveData(); renderDaySessions(); renderCalendar();
+    });
+    list.appendChild(item);
+  });
+}
+
+document.getElementById('open-create').addEventListener('click', () => {
+  openSessionEditor(dayCtx.y, dayCtx.m, dayCtx.d, -1);
+});
+
+/* ============ Modale SÉANCE (détail / édition) ============ */
+function openSessionEditor(y, m, d, index) {
+  editing = { y, m, d, index };
+  const k = key(y, m, d);
+  const s = index >= 0 ? data[k][index] : null;
+
+  selectedType = s ? s.type : (types.find(t => t.key === selectedType) ? selectedType : types[0].key);
+  if (!types.find(t => t.key === selectedType)) selectedType = types[0].key;
+  editorSteps = s ? JSON.parse(JSON.stringify(s.steps || [])) : [];
+  editorResult = s ? (s.result || null) : null;
+
+  document.getElementById('session-title').textContent = s ? 'Modifier la séance' : 'Nouvelle séance';
+  document.getElementById('input-name').value = s ? (s.name || '') : '';
+  document.getElementById('input-duration').value = s ? (s.duration || '') : '';
+  document.getElementById('input-custom').value = '';
+
+  renderTypeSelector();
+  renderStepsList();
+  renderResult();
+  open('session-overlay');
+}
+
+function renderTypeSelector() {
+  const sel = document.getElementById('type-selector');
+  sel.innerHTML = '';
+  types.forEach(t => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'type-btn' + (t.key === selectedType ? ' selected' : '');
+    btn.innerHTML = `<span>${t.emoji}</span>${escHtml(t.label)}`;
+    btn.addEventListener('click', () => { selectedType = t.key; refreshSelectorState(); });
+    sel.appendChild(btn);
+  });
+  const other = document.createElement('button');
+  other.type = 'button';
+  other.className = 'type-btn' + (selectedType === '__new__' ? ' selected' : '');
+  other.innerHTML = `<span style="font-weight:700">+</span> Autre`;
+  other.addEventListener('click', () => { selectedType = '__new__'; refreshSelectorState(); });
+  sel.appendChild(other);
+  refreshSelectorState();
+}
+
+function refreshSelectorState() {
+  document.querySelectorAll('#type-selector .type-btn').forEach((b, idx) => {
+    const isOther = idx === types.length;
+    const isSel = isOther ? selectedType === '__new__' : types[idx].key === selectedType;
+    b.classList.toggle('selected', isSel);
+  });
+  document.getElementById('custom-name-field').classList.toggle('show', selectedType === '__new__');
+}
+
+function renderStepsList() {
+  const box = document.getElementById('steps-list');
+  box.innerHTML = '';
+  if (editorSteps.length === 0) {
+    box.innerHTML = '<p class="empty-msg" style="padding:6px 0;margin-bottom:8px">Aucun exercice — clique sur « + Ajouter un exercice »</p>';
+  }
+  editorSteps.forEach((st, i) => {
+    const def = stepDef(st.stepType);
+    const main = stepMain(st);
+    const card = document.createElement('div');
+    card.className = 'step-card';
+    card.draggable = true;
+    card.style.borderLeftColor = def.color;
+    card.innerHTML = `
+      <div class="step-head">
+        <span class="step-left">
+          <span class="drag-handle" title="Glisser pour réordonner">⠿</span>
+          <span class="step-name" style="color:${def.color}">${def.label}</span>
+        </span>
+        <span class="step-actions">
+          <button class="act-btn edit" title="Modifier">✎</button>
+          <button class="act-btn del" title="Supprimer">🗑️</button>
+        </span>
+      </div>
+      ${main ? `<div class="step-main">${escHtml(main)}</div>` : ''}
+      ${st.remarque ? `<div class="step-sub">📝 ${escHtml(st.remarque)}</div>` : ''}
+      ${st.objectif ? `<div class="step-sub">🎯 ${escHtml(st.objectif)}</div>` : ''}
+    `;
+    card.querySelector('.edit').addEventListener('click', () => openStepEditor(i));
+    card.querySelector('.del').addEventListener('click', () => { editorSteps.splice(i, 1); renderStepsList(); });
+
+    card.addEventListener('dragstart', (e) => {
+      dragFrom = i;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(i));
+    });
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging');
+      document.querySelectorAll('.step-card.drag-over').forEach(c => c.classList.remove('drag-over'));
+      dragFrom = null;
+    });
+    card.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (dragFrom !== null && dragFrom !== i) card.classList.add('drag-over');
+    });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      if (dragFrom === null || dragFrom === i) return;
+      const moved = editorSteps.splice(dragFrom, 1)[0];
+      editorSteps.splice(i, 0, moved);
+      dragFrom = null;
+      renderStepsList();
+    });
+
+    box.appendChild(card);
+  });
+}
+
+document.getElementById('save-session').addEventListener('click', () => {
+  const name = val('input-name');
+  const duration = val('input-duration');
+  let typeKey = selectedType;
+
+  if (selectedType === '__new__') {
+    const sportName = val('input-custom');
+    if (!sportName) { alert('Donne un nom au sport.'); return; }
+    const existing = types.find(t => t.label.toLowerCase() === sportName.toLowerCase());
+    if (existing) {
+      typeKey = existing.key;
+    } else {
+      typeKey = 'c' + Date.now().toString(36);
+      const color = PALETTE[(types.length - DEFAULT_TYPES.length) % PALETTE.length];
+      types.push({ key: typeKey, label: sportName, color, emoji: '🏅', custom: true });
+      saveTypes();
+    }
+    selectedType = typeKey;
+  }
+
+  if (!name && !duration && editorSteps.length === 0) {
+    alert('Ajoute au moins un nom, une durée ou un exercice.');
+    return;
+  }
+
+  const k = key(editing.y, editing.m, editing.d);
+  const session = { type: typeKey, name, duration, steps: editorSteps, result: editorResult };
+  if (!data[k]) data[k] = [];
+  if (editing.index >= 0) data[k][editing.index] = session;
+  else data[k].push(session);
+
+  saveData();
+  close('session-overlay');
+  renderCalendar();
+  if (document.getElementById('day-overlay').classList.contains('open')) renderDaySessions();
+});
+
+/* ============ Modale EXERCICE ============ */
+function openStepEditor(index) {
+  stepIndex = index;
+  const st = index >= 0 ? editorSteps[index] : null;
+  document.getElementById('step-title').textContent = st ? "Modifier l'exercice" : 'Ajouter un exercice';
+  document.getElementById('step-type').value = st ? st.stepType : 'echauffement';
+  document.getElementById('step-remarque').value = st ? (st.remarque || '') : '';
+  document.getElementById('step-durtype').value = st ? (st.durationType || 'distance') : 'distance';
+  document.getElementById('step-value').value = st ? (st.durationValue || '') : '';
+  document.getElementById('step-reps').value = st ? String(st.reps || 1) : '1';
+  document.getElementById('step-objectif').value = st ? (st.objectif || '') : '';
+  updateStepValueField();
+  open('step-overlay');
+}
+
+function updateStepValueField() {
+  const dt = document.getElementById('step-durtype').value;
+  const label = document.getElementById('step-value-label');
+  const input = document.getElementById('step-value');
+  if (dt === 'distance') { label.textContent = 'Distance'; input.placeholder = 'ex : 400m, 1km'; }
+  else { label.textContent = 'Temps'; input.placeholder = 'ex : 10min, 1h30, 45s'; }
+}
+document.getElementById('step-durtype').addEventListener('change', updateStepValueField);
+
+document.getElementById('save-step').addEventListener('click', () => {
+  const step = {
+    stepType: document.getElementById('step-type').value,
+    remarque: val('step-remarque'),
+    durationType: document.getElementById('step-durtype').value,
+    durationValue: val('step-value'),
+    reps: parseInt(document.getElementById('step-reps').value, 10) || 1,
+    objectif: val('step-objectif'),
+  };
+  if (stepIndex >= 0) editorSteps[stepIndex] = step;
+  else editorSteps.push(step);
+  close('step-overlay');
+  renderStepsList();
+});
+
+document.getElementById('open-step').addEventListener('click', () => openStepEditor(-1));
+
+/* ============ Impression (format gourde) ============ */
+function printSession(s) {
+  const t = typeInfo(s.type);
+  const title = sessionTitle(s);
+  const body = sessionBodyText(s);
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    @page { size: 58mm 95mm; margin: 4mm; }
+    html,body { margin:0; padding:0; }
+    body { font-family: Arial, sans-serif; color:#000; }
+    .label { width: 50mm; padding: 3mm 2mm; }
+    .emoji { font-size: 17pt; line-height: 1; text-align:center; margin-bottom: 1.5mm; }
+    .title { font-size: 12pt; font-weight: 700; text-align:center; margin-bottom: 2mm; word-wrap: break-word; }
+    .dur { font-size: 10pt; font-weight: 600; text-align:center; margin-bottom: 2.5mm; }
+    .sess { font-size: 8pt; line-height: 1.35; white-space: pre-wrap; word-wrap: break-word; }
+  </style></head><body>
+    <div class="label">
+      <div class="emoji">${t.emoji}</div>
+      <div class="title">${escHtml(title)}</div>
+      ${s.duration ? `<div class="dur">${escHtml(s.duration)}</div>` : ''}
+      ${body ? `<div class="sess">${escHtml(body)}</div>` : ''}
+    </div>
+  </body></html>`;
+
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow.document;
+  doc.open(); doc.write(html); doc.close();
+  setTimeout(() => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+    setTimeout(() => iframe.remove(), 800);
+  }, 300);
+}
+
+/* ============ Téléchargement PDF (sans dépendance) ============ */
+const _pdfCtx = document.createElement('canvas').getContext('2d');
+function pdfEsc(s) { return s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)'); }
+function pdfLat(s) { let o = ''; for (const ch of String(s)) { const c = ch.codePointAt(0); if (c >= 32 && c <= 255) o += String.fromCharCode(c); } return o; }
+function pdfWrap(text, font, mw) {
+  _pdfCtx.font = font;
+  const out = [];
+  String(text).split('\n').forEach(seg => {
+    const words = seg.split(/\s+/).filter(Boolean);
+    if (!words.length) { out.push(''); return; }
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? cur + ' ' + w : w;
+      if (_pdfCtx.measureText(test).width > mw && cur) { out.push(cur); cur = w; } else cur = test;
+    }
+    out.push(cur);
+  });
+  return out;
+}
+function pdfColor(hex) {
+  const h = hex.replace('#', ''); const f = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  const n = parseInt(f, 16);
+  return (((n >> 16) & 255) / 255).toFixed(3) + ' ' + (((n >> 8) & 255) / 255).toFixed(3) + ' ' + ((n & 255) / 255).toFixed(3);
+}
+function pdfBytes(W, H, stream) {
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [];
+  objs.forEach((body, i) => { offsets[i] = pdf.length; pdf += `${i + 1} 0 obj\n${body}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  offsets.forEach(o => { pdf += String(o).padStart(10, '0') + ' 00000 n \n'; });
+  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Uint8Array.from(pdf, ch => ch.charCodeAt(0) & 0xff);
+}
+
+function buildPDF(title, duration, desc) {
+  const W = 165, H = 300, M = 16, maxW = W - 2 * M;
+  const ops = [];
+  let y = H - M - 13;
+  pdfWrap(pdfLat(title || 'Séance'), 'bold 13px Helvetica, Arial', maxW).forEach(line => {
+    ops.push(`BT /F2 13 Tf ${M} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 16;
+  });
+  y -= 6;
+  if (duration && duration.trim()) {
+    pdfWrap(pdfLat(duration), 'bold 11px Helvetica, Arial', maxW).forEach(line => {
+      ops.push(`BT /F2 11 Tf ${M} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 14;
+    });
+    y -= 6;
+  }
+  if (desc && desc.trim()) {
+    pdfWrap(pdfLat(desc), '9px Helvetica, Arial', maxW).forEach(line => {
+      ops.push(`BT /F1 9 Tf ${M} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 12;
+    });
+  }
+  return pdfBytes(W, H, ops.join('\n'));
+}
+
+function buildWeekPDF(weekStart) {
+  const W = 842, H = 595, M = 22, gap = 8, topGap = 50;
+  const colW = (W - 2 * M - gap * 6) / 7;
+  const dayNames = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+  const days = [];
+  for (let i = 0; i < 7; i++) { const dt = new Date(weekStart); dt.setDate(dt.getDate() + i); days.push(dt); }
+  const ops = [];
+
+  const last = days[6];
+  const title = `Semaine du ${weekStart.getDate()} ${weekStart.toLocaleDateString('fr-FR', { month: 'long' })} au ${last.getDate()} ${last.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`;
+  ops.push(`0 0 0 rg BT /F2 14 Tf ${M} ${H - M - 4} Td (${pdfEsc(pdfLat(cap(title)))}) Tj ET`);
+
+  const headerY = H - topGap;
+  const bottom = M;
+
+  days.forEach((dt, i) => {
+    const x = M + i * (colW + gap);
+    ops.push(`0.94 0.95 0.96 rg ${x.toFixed(1)} ${(headerY - 16).toFixed(1)} ${colW.toFixed(1)} 20 re f`);
+    ops.push(`0.1 0.1 0.12 rg BT /F2 9 Tf ${(x + 5).toFixed(1)} ${(headerY - 10).toFixed(1)} Td (${pdfEsc(pdfLat(dayNames[i] + ' ' + dt.getDate()))}) Tj ET`);
+
+    let y = headerY - 26;
+    const k = key(dt.getFullYear(), dt.getMonth(), dt.getDate());
+    (data[k] || []).forEach(s => {
+      if (y < bottom + 8) return;
+      const t = typeInfo(s.type);
+      const titre = sessionTitle(s) + (s.duration ? ' (' + s.duration + ')' : '');
+      pdfWrap(pdfLat(titre), 'bold 8px Helvetica', colW - 8).forEach(line => {
+        ops.push(`${pdfColor(t.color)} rg BT /F2 8 Tf ${(x + 5).toFixed(1)} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 10;
+      });
+      (s.steps || []).forEach(st => {
+        if (y < bottom + 6) return;
+        const m = stepMain(st);
+        const lbl = stepDef(st.stepType).label + (m ? ' — ' + m : '');
+        pdfWrap(pdfLat('• ' + lbl), '7px Helvetica', colW - 8).forEach(line => {
+          ops.push(`0.12 0.12 0.12 rg BT /F1 7 Tf ${(x + 5).toFixed(1)} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 8.5;
+        });
+        if (st.remarque) pdfWrap(pdfLat(st.remarque), '6.5px Helvetica', colW - 12).forEach(line => {
+          ops.push(`0.45 0.45 0.45 rg BT /F1 6.5 Tf ${(x + 9).toFixed(1)} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 8;
+        });
+        if (st.objectif) pdfWrap(pdfLat('Obj : ' + st.objectif), '6.5px Helvetica', colW - 12).forEach(line => {
+          ops.push(`0.16 0.55 0.30 rg BT /F1 6.5 Tf ${(x + 9).toFixed(1)} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 8;
+        });
+        y -= 2;
+      });
+      if (s.result) {
+        const rr = s.result;
+        const txt = 'Réalisé : ' + fmtDist(rr.distance) + ' / ' + fmtDur(rr.totalTime) + (rr.avgHR ? ' / ' + rr.avgHR + ' bpm' : '');
+        pdfWrap(pdfLat(txt), '6.5px Helvetica', colW - 8).forEach(line => {
+          ops.push(`0.16 0.55 0.30 rg BT /F1 6.5 Tf ${(x + 5).toFixed(1)} ${y.toFixed(1)} Td (${pdfEsc(line)}) Tj ET`); y -= 8;
+        });
+      }
+      y -= 5;
+    });
+
+    if (i > 0) {
+      const sx = (x - gap / 2).toFixed(1);
+      ops.push(`0.88 0.88 0.9 RG 0.5 w ${sx} ${(headerY + 3).toFixed(1)} m ${sx} ${bottom.toFixed(1)} l S`);
+    }
+  });
+
+  return pdfBytes(W, H, ops.join('\n'));
+}
+
+function downloadWeekPDF(weekStart) {
+  const bytes = buildWeekPDF(weekStart);
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'semaine-' + key(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate()) + '.pdf';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadPDF(s) {
+  const title = sessionTitle(s);
+  const bytes = buildPDF(title, s.duration || '', sessionBodyText(s));
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = ('seance-' + title).replace(/[^\w\-]+/g, '_').slice(0, 40) + '.pdf';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ============ Récap Garmin (import TCX / GPX) ============ */
+function allByLocal(parent, name) { return [...parent.getElementsByTagName('*')].filter(e => e.localName === name); }
+function kidByLocal(parent, name) { return [...parent.children].find(c => c.localName === name); }
+function numText(el) { return el ? parseFloat((el.textContent || '').trim()) : NaN; }
+
+function parseActivityFile(text, fileName) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('fichier illisible');
+  const ln = doc.documentElement.localName;
+  if (ln === 'TrainingCenterDatabase') return parseTCX(doc, fileName);
+  if (ln === 'gpx') return parseGPX(doc, fileName);
+  throw new Error('format non reconnu (attendu : TCX ou GPX)');
+}
+
+function parseTCX(doc, fileName) {
+  const activity = allByLocal(doc, 'Activity')[0] || doc.documentElement;
+  const sport = activity.getAttribute ? (activity.getAttribute('Sport') || '') : '';
+  const idEl = kidByLocal(activity, 'Id');
+  const laps = allByLocal(activity, 'Lap');
+  let totalTime = 0, distance = 0, calories = 0, hrTimeSum = 0, hrWeight = 0, maxHR = 0;
+  const lapRows = [];
+  laps.forEach(lap => {
+    const t = numText(kidByLocal(lap, 'TotalTimeSeconds')) || 0;
+    const d = numText(kidByLocal(lap, 'DistanceMeters')) || 0;
+    const c = numText(kidByLocal(lap, 'Calories')) || 0;
+    const avgEl = kidByLocal(lap, 'AverageHeartRateBpm');
+    const maxEl = kidByLocal(lap, 'MaximumHeartRateBpm');
+    const avg = avgEl ? numText(kidByLocal(avgEl, 'Value')) : NaN;
+    const mx = maxEl ? numText(kidByLocal(maxEl, 'Value')) : NaN;
+    totalTime += t; distance += d; calories += c;
+    if (!isNaN(avg) && t > 0) { hrTimeSum += avg * t; hrWeight += t; }
+    if (!isNaN(mx)) maxHR = Math.max(maxHR, mx);
+    lapRows.push({ time: t, distance: d, avgHR: isNaN(avg) ? null : Math.round(avg) });
+  });
+  return {
+    source: 'tcx', fileName, sport,
+    startTime: idEl ? (idEl.textContent || '').trim() : (laps[0] ? laps[0].getAttribute('StartTime') : ''),
+    totalTime, distance, calories: calories || null,
+    avgHR: hrWeight > 0 ? Math.round(hrTimeSum / hrWeight) : null,
+    maxHR: maxHR || null, laps: lapRows
+  };
+}
+
+function haversine(la1, lo1, la2, lo2) {
+  const R = 6371000, toR = x => x * Math.PI / 180;
+  const dLa = toR(la2 - la1), dLo = toR(lo2 - lo1);
+  const a = Math.sin(dLa / 2) ** 2 + Math.cos(toR(la1)) * Math.cos(toR(la2)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function parseGPX(doc, fileName) {
+  const pts = allByLocal(doc, 'trkpt');
+  let distance = 0, prev = null, firstT = null, lastT = null, maxHR = 0, hrSum = 0, hrN = 0;
+  pts.forEach(p => {
+    const lat = parseFloat(p.getAttribute('lat')), lon = parseFloat(p.getAttribute('lon'));
+    if (prev && !isNaN(lat) && !isNaN(lon)) distance += haversine(prev.lat, prev.lon, lat, lon);
+    if (!isNaN(lat) && !isNaN(lon)) prev = { lat, lon };
+    const tEl = kidByLocal(p, 'time');
+    if (tEl) { const tm = new Date((tEl.textContent || '').trim()).getTime(); if (!isNaN(tm)) { if (firstT === null) firstT = tm; lastT = tm; } }
+    const hrEl = allByLocal(p, 'hr')[0];
+    if (hrEl) { const h = numText(hrEl); if (!isNaN(h)) { hrSum += h; hrN++; maxHR = Math.max(maxHR, h); } }
+  });
+  return {
+    source: 'gpx', fileName, sport: '',
+    startTime: firstT !== null ? new Date(firstT).toISOString() : '',
+    totalTime: (firstT !== null && lastT !== null) ? (lastT - firstT) / 1000 : 0,
+    distance, calories: null,
+    avgHR: hrN ? Math.round(hrSum / hrN) : null, maxHR: maxHR || null, laps: []
+  };
+}
+
+function fmtDur(sec) {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h > 0 ? `${h}h${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+              : `${m}:${String(s).padStart(2, '0')}`;
+}
+function fmtDist(m) {
+  if (!m) return '–';
+  return m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.round(m) + ' m';
+}
+function fmtPace(sec, m) {
+  if (!m || !sec) return '–';
+  const p = sec / (m / 1000), mm = Math.floor(p / 60), ss = Math.round(p % 60);
+  return `${mm}:${String(ss).padStart(2, '0')} /km`;
+}
+function fmtDateTime(s) {
+  const d = new Date(s); if (isNaN(d)) return '';
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' +
+         d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function parseLen(str) {
+  if (!str) return NaN;
+  const s = str.toLowerCase().replace(',', '.');
+  let m = s.match(/([\d.]+)\s*km/); if (m) return parseFloat(m[1]) * 1000;
+  m = s.match(/([\d.]+)\s*m/); if (m) return parseFloat(m[1]);
+  m = s.match(/([\d.]+)/); return m ? parseFloat(m[1]) : NaN;
+}
+function parseTime(str) {
+  if (!str) return NaN;
+  const s = str.toLowerCase().trim();
+  let total = 0, matched = false, m;
+  m = s.match(/(\d+)\s*h/); if (m) { total += parseInt(m[1]) * 3600; matched = true; }
+  m = s.match(/(\d+)\s*min/); if (m) { total += parseInt(m[1]) * 60; matched = true; }
+  else { m = s.match(/h\s*(\d+)/); if (m) { total += parseInt(m[1]) * 60; matched = true; } }
+  m = s.match(/(\d+)\s*s(ec)?\b/); if (m && !/min/.test(s)) { total += parseInt(m[1]); matched = true; }
+  if (matched) return total;
+  if (s.includes(':')) {
+    const p = s.split(':').map(Number);
+    if (p.some(isNaN)) return NaN;
+    if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+    if (p.length === 2) return p[0] * 60 + p[1];
+  }
+  const n = parseFloat(s); return isNaN(n) ? NaN : n * 60;
+}
+function plannedDistance(steps) {
+  let tot = 0, any = false;
+  steps.forEach(st => { if (st.durationType === 'distance') { const d = parseLen(st.durationValue); if (!isNaN(d)) { tot += d * (st.reps || 1); any = true; } } });
+  return any ? tot : null;
+}
+function plannedTime(steps, topDuration) {
+  const td = parseTime(topDuration); if (!isNaN(td)) return td;
+  let tot = 0, any = false;
+  steps.forEach(st => { if (st.durationType === 'temps') { const t = parseTime(st.durationValue); if (!isNaN(t)) { tot += t * (st.reps || 1); any = true; } } });
+  return any ? tot : null;
+}
+
+function renderResult() {
+  const box = document.getElementById('result-box');
+  if (!editorResult) {
+    box.innerHTML = `<button class="btn-step-add" id="do-import">📥 Importer l'activité Garmin (.TCX / .GPX)</button>
+      <p class="settings-note" style="margin-top:8px">Dans Garmin Connect : ouvre l'activité → menu <b>⚙</b> → « Exporter vers TCX » (ou GPX), puis dépose le fichier ici.</p>`;
+    box.querySelector('#do-import').addEventListener('click', () => document.getElementById('garmin-file').click());
+    return;
+  }
+  const r = editorResult;
+  const pTime = plannedTime(editorSteps, val('input-duration'));
+  const pDist = plannedDistance(editorSteps);
+  const rows = [
+    ['Durée', pTime != null ? fmtDur(pTime) : '–', fmtDur(r.totalTime)],
+    ['Distance', pDist != null ? fmtDist(pDist) : '–', fmtDist(r.distance)],
+    ['Allure', '–', fmtPace(r.totalTime, r.distance)],
+    ['FC moy', '–', r.avgHR ? r.avgHR + ' bpm' : '–'],
+    ['FC max', '–', r.maxHR ? r.maxHR + ' bpm' : '–'],
+    ['Calories', '–', r.calories ? Math.round(r.calories) + ' kcal' : '–'],
+  ];
+  let html = `<div class="recap">
+    <div class="recap-top">✅ Réalisé${r.sport ? ' · ' + escHtml(r.sport) : ''}${r.startTime ? ' · ' + fmtDateTime(r.startTime) : ''}</div>
+    <div class="recap-grid"><span></span><span class="h">Prévu</span><span class="h">Réalisé</span>`;
+  rows.forEach(([l, p, a]) => { html += `<span class="rl">${l}</span><span class="rp">${escHtml(p)}</span><span class="ra">${escHtml(a)}</span>`; });
+  html += `</div>`;
+  if (r.laps && r.laps.length > 1) {
+    html += `<div class="laps"><div class="laps-h">Tours (${r.laps.length})</div>`;
+    r.laps.forEach((lp, idx) => {
+      html += `<div class="lap"><span>${idx + 1}</span><span>${fmtDur(lp.time)}</span><span>${fmtDist(lp.distance)}</span><span>${lp.avgHR ? '❤ ' + lp.avgHR : ''}</span></div>`;
+    });
+    html += `</div>`;
+  }
+  html += `<div class="recap-actions"><button class="mini" id="reimport">Réimporter</button><button class="mini del" id="rmresult">Supprimer le récap</button></div></div>`;
+  box.innerHTML = html;
+  box.querySelector('#reimport').addEventListener('click', () => document.getElementById('garmin-file').click());
+  box.querySelector('#rmresult').addEventListener('click', () => { editorResult = null; renderResult(); });
+}
+
+document.getElementById('garmin-file').addEventListener('change', (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  if (/\.fit$/i.test(file.name)) { alert('Les fichiers .FIT ne sont pas pris en charge. Dans Garmin Connect, exporte en TCX ou GPX.'); e.target.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const res = parseActivityFile(reader.result, file.name);
+      if (!res.totalTime && !res.distance) { alert('Aucune donnée exploitable trouvée dans ce fichier.'); return; }
+      editorResult = res;
+      renderResult();
+    } catch (err) { alert('Erreur de lecture : ' + err.message); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+/* ============ Réglages ============ */
+function renderSettings() {
+  const box = document.getElementById('types-settings');
+  box.innerHTML = '';
+  types.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.className = 'type-row';
+
+    const emoji = document.createElement('input');
+    emoji.type = 'text'; emoji.className = 'emoji'; emoji.value = t.emoji; emoji.maxLength = 4;
+    emoji.addEventListener('input', () => { t.emoji = emoji.value || '🏅'; saveTypes(); renderCalendar(); });
+
+    const color = document.createElement('input');
+    color.type = 'color'; color.value = t.color;
+    color.addEventListener('input', () => { t.color = color.value; saveTypes(); renderCalendar(); });
+
+    const lbl = document.createElement('input');
+    lbl.type = 'text'; lbl.className = 'lbl'; lbl.value = t.label;
+    lbl.addEventListener('input', () => { t.label = lbl.value; saveTypes(); renderCalendar(); });
+
+    row.appendChild(emoji);
+    row.appendChild(color);
+    row.appendChild(lbl);
+
+    if (t.custom) {
+      const del = document.createElement('button');
+      del.className = 'act-btn del'; del.textContent = '🗑️'; del.title = 'Supprimer ce sport';
+      del.addEventListener('click', () => {
+        if (!confirm(`Supprimer le sport « ${t.label} » ? Les entraînements déjà enregistrés resteront mais sans couleur.`)) return;
+        types.splice(i, 1);
+        if (selectedType === t.key) selectedType = types[0].key;
+        saveTypes(); renderSettings(); renderCalendar();
+      });
+      row.appendChild(del);
+    } else {
+      const tag = document.createElement('span');
+      tag.className = 'tag'; tag.textContent = 'défaut';
+      row.appendChild(tag);
+    }
+    box.appendChild(row);
+  });
+}
+
+document.getElementById('add-sport-btn').addEventListener('click', addSportFromSettings);
+document.getElementById('new-sport-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') addSportFromSettings(); });
+function addSportFromSettings() {
+  const input = document.getElementById('new-sport-name');
+  const name = input.value.trim();
+  if (!name) return;
+  if (types.find(t => t.label.toLowerCase() === name.toLowerCase())) { alert('Ce sport existe déjà.'); return; }
+  const color = PALETTE[(types.length - DEFAULT_TYPES.length) % PALETTE.length];
+  types.push({ key: 'c' + Date.now().toString(36), label: name, color, emoji: '🏅', custom: true });
+  saveTypes(); input.value = ''; renderSettings(); renderCalendar();
+}
+
+document.getElementById('settings-btn').addEventListener('click', () => { renderSettings(); open('settings-overlay'); });
+
+/* ============ Fermeture des modales ============ */
+document.querySelectorAll('[data-close]').forEach(btn =>
+  btn.addEventListener('click', () => close(btn.dataset.close)));
+document.querySelectorAll('.overlay').forEach(ov =>
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(ov.id); }));
+
+/* ============ Navigation ============ */
+document.getElementById('prev').addEventListener('click', () => { currentDate.setMonth(currentDate.getMonth() - 1); renderCalendar(); });
+document.getElementById('next').addEventListener('click', () => { currentDate.setMonth(currentDate.getMonth() + 1); renderCalendar(); });
+document.getElementById('today-btn').addEventListener('click', () => { currentDate = new Date(); renderCalendar(); });
+
+/* ============ Init ============ */
+(function initSelects() {
+  const stype = document.getElementById('step-type');
+  STEP_TYPES.forEach(s => { const o = document.createElement('option'); o.value = s.key; o.textContent = s.label; stype.appendChild(o); });
+  const reps = document.getElementById('step-reps');
+  for (let i = 1; i <= 30; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i + (i === 1 ? ' fois' : ' fois'); reps.appendChild(o); }
+})();
+
+renderCalendar();
+</script>
+</body>
+</html>
